@@ -81,6 +81,45 @@ def fetch_recent_transcriptions(access_token: str, limit: int = 10) -> list:
         return []
 
 
+_HISTORY_COLUMNS = "id, filename, created_at, blur_score, whitening_enabled"
+
+
+def fetch_history_metadata(access_token: str, limit: int = 10) -> list:
+    """T11: history rows WITHOUT markdown_content (base64 diagrams are huge).
+
+    RLS is enforced by the user token, same as the other helpers.
+    """
+    try:
+        supabase = get_supabase_client(access_token=access_token)
+        response = (
+            supabase.table("transcriptions")
+            .select(_HISTORY_COLUMNS)
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return response.data or []
+    except Exception as e:
+        print(f"History metadata fetch failed: {e}")
+        return []
+
+
+def fetch_transcription_content(transcription_id: str, access_token: str) -> dict | None:
+    """T11: fetch one document's markdown_content on demand."""
+    try:
+        supabase = get_supabase_client(access_token=access_token)
+        response = (
+            supabase.table("transcriptions")
+            .select("id, filename, markdown_content, created_at")
+            .eq("id", transcription_id)
+            .execute()
+        )
+        return response.data[0] if response.data else None
+    except Exception as e:
+        print(f"Transcription content fetch failed: {e}")
+        return None
+
+
 def update_transcription_filename(transcription_id: str, new_filename: str, access_token: str) -> dict:
     """Updates the filename of a specific transcription record in-place."""
     try:
