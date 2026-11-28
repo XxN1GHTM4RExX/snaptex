@@ -295,6 +295,17 @@ export function htmlToMarkdown(html: string): string {
       const content = serializeInline(el).trim()
       return content ? `\n\n${content}\n\n` : ''
     }
+    // TipTap's Image extension is a BLOCK node (inline: false). getHTML() emits
+    // a bare top-level <img>, which used to hit the fallback below and vanish —
+    // the diagram never reached svgImagesToPng or the export POST.
+    if (tag === 'img') {
+      const src = el.getAttribute('src') || ''
+      const alt = el.getAttribute('alt') || 'image'
+      return src ? `\n\n![${alt}](${src})\n\n` : ''
+    }
+    if (tag === 'figure') {
+      return `\n\n${Array.from(el.childNodes).map(serializeBlock).join('\n\n')}\n\n`
+    }
 
     return Array.from(el.childNodes).map(serializeBlock).join('')
   }

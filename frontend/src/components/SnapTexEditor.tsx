@@ -273,7 +273,21 @@ export const SnapTexEditor: React.FC<SnapTexEditorProps> = ({
 
   const handleSelectExport = (fmt: ExportFormat) => {
     setIsExportMenuOpen(false)
-    const latestMarkdown = htmlToMarkdown(editor.getHTML())
+
+    // Book view loads ONE page into the editor. Export must still carry every
+    // page: take the active page from the live editor (keeps edits) and the
+    // others from their original markdown, joined by the same --- separator.
+    let latestMarkdown: string
+    if (isBookView && pages.length > 1) {
+      const activePage = htmlToMarkdown(editor.getHTML()).trim()
+      latestMarkdown = pages
+        .map((page, i) => (i === currentPageIndex ? activePage : page.trim()))
+        .filter(Boolean)
+        .join('\n\n---\n\n')
+    } else {
+      latestMarkdown = htmlToMarkdown(editor.getHTML())
+    }
+
     onExport(fmt, latestMarkdown)
   }
 
