@@ -137,6 +137,7 @@ export default function App() {
 
   const [documents, setDocuments] = useState<DocumentItem[]>([])
   const [currentDoc, setCurrentDoc] = useState<DocumentItem | null>(null)
+  const [loadingDocId, setLoadingDocId] = useState<string | null>(null)
   const [keepCopilotOpenOnSwitch, setKeepCopilotOpenOnSwitch] = useState(false)
 
   const [isProcessing, setIsProcessing] = useState(false)
@@ -208,10 +209,54 @@ export default function App() {
           content: item.markdown_content || item.content || '',
           created_at: item.created_at || new Date().toISOString(),
         }))
-        setDocuments(formatted)
+        // T11: keep cached content for rows already opened this session.
+        setDocuments(prev => formatted.map(item => {
+          const cached = prev.find(d => d.id === item.id)
+          return cached?.content ? { ...item, content: cached.content } : item
+        }))
       }
     } catch (err) {
       console.error('Failed to load history:', err)
+    }
+  }
+
+  /** T11: history is metadata-only; load document bytes on first open, then cache. */
+  const openDocument = async (doc: DocumentItem) => {
+    setKeepCopilotOpenOnSwitch(false)
+    closeSidebarOnMobile()
+
+    // Fresh uploads, AI solutions and already-opened docs carry their content.
+    if (doc.content || doc.id.startsWith('sol-')) {
+      setCurrentDoc(doc)
+      return
+    }
+
+    setLoadingDocId(doc.id)
+    try {
+      const token = await getAuthToken()
+      if (!token) throw new Error('Session expired. Please sign in again.')
+
+      const res = await fetch(`${API_URL}/history/${encodeURIComponent(doc.id)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null)
+        throw new Error(formatApiError(errData, 'Failed to open document.'))
+      }
+      const data = await res.json()
+      const loaded: DocumentItem = {
+        id: doc.id,
+        title: data.title || doc.title,
+        content: data.content || '',
+        created_at: data.created_at || doc.created_at,
+      }
+      setDocuments(prev => prev.map(d => d.id === loaded.id ? loaded : d))
+      setCurrentDoc(loaded)
+    } catch (err: any) {
+      console.error('Failed to open document:', err)
+      alert(err.message || 'Failed to open document.')
+    } finally {
+      setLoadingDocId(null)
     }
   }
 
@@ -439,6 +484,12 @@ export default function App() {
     try {
       const token = await getAuthToken()
       if (!token) throw new Error('Session expired. Please sign in again.')
+      // Diagnostic: distinguishes "diagram dropped before rasterization" from
+      // "rasterization failed" from "backend/pandoc dropped the PNG".
+      console.info(
+        `[export] received ${latestMarkdown.length} chars, ` +
+        `${(latestMarkdown.match(/data:image\/svg\+xml/gi) || []).length} SVG data URI(s)`
+      )
       const exportMarkdown = await svgImagesToPng(latestMarkdown)
 
       const res = await fetch(`${API_URL}/export-document`, {
@@ -690,11 +741,7 @@ export default function App() {
             {documents.map(doc => (
               <div
                 key={doc.id}
-                onClick={() => {
-                  setKeepCopilotOpenOnSwitch(false)
-                  setCurrentDoc(doc)
-                  closeSidebarOnMobile()
-                }}
+                onClick={() => openDocument(doc)}
                 className={`group w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors cursor-pointer ${
                   currentDoc?.id === doc.id
                     ? 'bg-rose-600/15 text-rose-300 font-medium'
@@ -740,7 +787,12 @@ export default function App() {
 
       {/* Main Editor Area */}
       <main className="flex-1 p-2 sm:p-4 md:p-8 overflow-y-auto print:p-0 print:overflow-visible">
-        {currentDoc ? (
+        {loadingDocId ? (
+          <div className="flex items-center justify-center h-full text-zinc-400 text-sm">
+            <Loader2 className="w-5 h-5 mr-2 animate-spin text-rose-500" />
+            {lang === 'fr' ? 'Chargement du document...' : 'Loading document...'}
+          </div>
+        ) : currentDoc ? (
           <SnapTexEditor
             key={currentDoc.id}
             initialContent={currentDoc.content}

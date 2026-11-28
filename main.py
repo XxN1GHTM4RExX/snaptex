@@ -25,6 +25,8 @@ from table_export import html_tables_to_grid_markdown, normalize_html_tables
 from database import (
     save_transcription,
     fetch_recent_transcriptions,
+    fetch_history_metadata,
+    fetch_transcription_content,
     get_supabase_client,
     count_recent_uploads,
     update_transcription_filename,
@@ -679,10 +681,26 @@ def export_docx(
 
 @app.get("/history")
 def get_history(authorization: str = Header(...)):
-    """Returns the 10 most recent transcriptions for the authenticated user."""
+    """T11: returns metadata only — no markdown_content / base64 diagrams."""
     auth_data = verify_token(authorization)
     token = auth_data["token"]
-    return {"history": fetch_recent_transcriptions(access_token=token, limit=10)}
+    return {"history": fetch_history_metadata(access_token=token, limit=10)}
+
+
+@app.get("/history/{transcription_id}")
+def get_history_content(transcription_id: str, authorization: str = Header(...)):
+    """T11: on-demand content for one document, fetched on row click."""
+    auth_data = verify_token(authorization)
+    token = auth_data["token"]
+    record = fetch_transcription_content(transcription_id=transcription_id, access_token=token)
+    if not record:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return {
+        "id": record.get("id"),
+        "title": record.get("filename") or "Untitled Document",
+        "content": record.get("markdown_content") or "",
+        "created_at": record.get("created_at"),
+    }
 
 
 @app.post("/history")
