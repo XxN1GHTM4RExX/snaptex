@@ -167,7 +167,7 @@ def create_docx_from_transcription(transcription_text: str, filename: str = "Sna
             f.write(sanitized_markdown)
 
         ref_doc_path = os.path.abspath("reference.docx")
-        extra_args = ['--from=markdown+tex_math_dollars']
+        extra_args = ['--from=markdown+tex_math_dollars-implicit_figures']
         if os.path.exists(ref_doc_path):
             extra_args.append(f'--reference-doc={ref_doc_path}')
 
