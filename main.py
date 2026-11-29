@@ -555,7 +555,7 @@ def _build_export_bytes(title: str, markdown_content: str, fmt: str) -> tuple[by
             tex_body = pypandoc.convert_text(
                 md_content,
                 "latex",
-                format="markdown+tex_math_dollars",
+                format="markdown+tex_math_dollars-implicit_figures",
             )
         except Exception:
             tex_body = md_content
@@ -583,7 +583,7 @@ def _build_export_bytes(title: str, markdown_content: str, fmt: str) -> tuple[by
             pypandoc.convert_text(
                 md_content,
                 "pdf",
-                format="markdown+tex_math_dollars",
+                format="markdown+tex_math_dollars-implicit_figures",
                 outputfile=tmp_pdf_path,
                 extra_args=["--pdf-engine=weasyprint"],
             )
@@ -607,7 +607,7 @@ def _build_export_bytes(title: str, markdown_content: str, fmt: str) -> tuple[by
         pypandoc.convert_text(
             md_content,
             "docx",
-            format="markdown+tex_math_dollars",
+            format="markdown+tex_math_dollars-implicit_figures",
             outputfile=tmp_docx_path
         )
 

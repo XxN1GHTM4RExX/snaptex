@@ -606,6 +606,64 @@ def render_tikz_diagram(raw_code: str) -> str:
 _TABLE_BOUNDS_RE = re.compile(r'\[TABLE_BOUNDS:\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\]', re.IGNORECASE)
 
 
+def _detect_table_boxes(image: Image.Image) -> list[list[int]]:
+    """T9 guard fallback: find grid-like table regions from pixels alone.
+
+    The model does not reliably emit TABLE_BOUNDS tags, so a declared-only
+    guard is inert on exactly the scans that duplicate a table. Long straight
+    horizontal + vertical rules that CROSS are a table signature; circuits and
+    sketches rarely have both at that scale. Returns normalized 0-1000 boxes.
+    Never raises: detection failure means the guard simply stays inactive.
+    """
+    try:
+        gray = cv2.cvtColor(np.array(image.convert("RGB")), cv2.COLOR_RGB2GRAY)
+        h, w = gray.shape
+        if h < 40 or w < 40:
+            return []
+
+        # Dark ink becomes white so morphology sees the rules.
+        bw = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
+        hk = cv2.getStructuringElement(cv2.MORPH_RECT, (max(20, w // 12), 1))
+        hlines = cv2.morphologyEx(bw, cv2.MORPH_OPEN, hk)
+        vk = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(20, h // 15)))
+        vlines = cv2.morphologyEx(bw, cv2.MORPH_OPEN, vk)
+        crossings = cv2.bitwise_and(hlines, vlines)
+        if not crossings.any():
+            return []
+
+        # Group nearby crossings into one table region.
+        join = cv2.dilate(
+            crossings,
+            cv2.getStructuringElement(
+                cv2.MORPH_RECT, (max(15, w // 20), max(15, h // 20))
+            ),
+            iterations=2,
+        )
+        contours, _ = cv2.findContours(join, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+        boxes: list[list[int]] = []
+        for cnt in contours:
+            x, y, cw, ch = cv2.boundingRect(cnt)
+            if cw < w * 0.12 or ch < h * 0.03:
+                continue
+            # Require a real rule in BOTH directions inside the candidate,
+            # not just a dense scribble.
+            rh = hlines[y:y + ch, x:x + cw]
+            rv = vlines[y:y + ch, x:x + cw]
+            if rh.sum(axis=1).max() < cw * 0.25:
+                continue
+            if rv.sum(axis=0).max() < ch * 0.25:
+                continue
+            boxes.append([
+                int(y * 1000 / h), int(x * 1000 / w),
+                int((y + ch) * 1000 / h), int((x + cw) * 1000 / w),
+            ])
+        return boxes
+    except Exception as e:
+        print(f"[T9 guard] pixel table detection unavailable: {e}")
+        return []
+
+
 def _overlaps_bbox(box: list[int], others: list[list[int]], threshold: float = 0.5) -> bool:
     """True if `box` overlaps any other box by more than `threshold` of its area.
 
@@ -655,12 +713,22 @@ def process_image_with_gemini(image_bytes: bytes, aggressive_whitening: bool = F
     cleaned_latex = raw_text
 
     # T9 post-OCR guard: the model can still emit a figure for a table despite
-    # the prompt rule. Any figure whose box substantially covers a declared
-    # TABLE_BOUNDS region is dropped, then the metadata tags are stripped.
+    # the prompt rule, and often omits TABLE_BOUNDS entirely. Combine declared
+    # tags with grid structure detected from the pixels; any figure covering
+    # one of those regions is dropped before it is rendered.
     table_boxes = [[int(c) for c in m] for m in _TABLE_BOUNDS_RE.findall(cleaned_latex)]
+    # Pixel-detected grid regions are only trusted when the OCR output actually
+    # contains an HTML table. A circuit-only page can also look grid-like; in
+    # that case a detected box must never drop a legitimate diagram (T10).
+    detected = _detect_table_boxes(image) if "<table" in cleaned_latex.lower() else []
+    table_boxes += [b for b in detected if not _overlaps_bbox(b, table_boxes, threshold=0.3)]
     if table_boxes:
-        print(f"[T9 guard] {len(table_boxes)} table region(s) declared; figure overlap filtering active.")
-        cleaned_latex = _TABLE_BOUNDS_RE.sub('', cleaned_latex)
+        print(
+            f"[T9 guard] {len(table_boxes)} table region(s) "
+            f"({len(_TABLE_BOUNDS_RE.findall(cleaned_latex))} declared, {len(detected)} detected); "
+            "figure overlap filtering active."
+        )
+    cleaned_latex = _TABLE_BOUNDS_RE.sub('', cleaned_latex)
 
     # 1. Process Tier 1: TikZ / CircuiTikZ blocks (Kroki standalone -> QuickLaTeX -> Vtracer B&W fallback)
     tikz_pattern = r'```(?:tikz|latex)\s*(.*?)\s*```'

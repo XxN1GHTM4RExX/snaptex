@@ -178,10 +178,11 @@ def html_table_to_grid(html: str) -> str:
 
 
 class _TableNormalizer(HTMLParser):
-    """Rebuilds a table with flat lists and no empty cells.
+    """Rebuilds a table with flat lists and no empty BODY cells.
 
     OCR sometimes emits a stray trailing <td> (a blank column) and nests <ul>
     inside <li> for secondary bullets. Both are fixed before editor/export.
+    Empty <th> is preserved: the blank top-left corner keeps headers aligned.
     """
 
     def __init__(self) -> None:
@@ -206,8 +207,11 @@ class _TableNormalizer(HTMLParser):
         # <li> items as a real list (the nested wrappers were removed).
         if "<li>" in html and "<ul>" not in html:
             html = f"<ul>{html}</ul>"
-        # Drop cells with no text at all (the blank trailing column).
-        if re.sub(r"<[^>]+>", "", html).strip():
+        # Drop empty BODY cells (the stray blank column), but KEEP empty
+        # <th> cells: the blank top-left corner is structural. Dropping it
+        # shifted every header one column left in the Word export.
+        has_text = bool(re.sub(r"<[^>]+>", "", html).strip())
+        if has_text or self._cell_tag == "th":
             self._cells.append(f"<{self._cell_tag}>{html}</{self._cell_tag}>")
         self._cell = None
 
@@ -263,7 +267,8 @@ class _TableNormalizer(HTMLParser):
 def normalize_html_tables(text: str) -> str:
     """Fix OCR table artifacts before storage and export.
 
-    - Empty <td>/<th> cells are removed, killing the blank trailing column.
+    - Empty <td> cells are removed, killing the blank trailing column.
+    - Empty <th> cells stay — the blank corner header aligns the columns.
     - Nested <ul> lists inside a cell are flattened to sibling <li> items.
     """
     if not text or "<table" not in text.lower():
