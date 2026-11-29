@@ -477,6 +477,8 @@ export default function App() {
     }
 
     if (format === 'pdf') {
+      // T6: PDF is browser print only. The backend rejects format='pdf' with
+      // 400 instead of 500 from the removed weasyprint branch.
       window.print()
       return
     }
