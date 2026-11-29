@@ -564,6 +564,18 @@ export default function App() {
             <LanguageSwitch />
           </div>
 
+          <div className="mb-5">
+            <p className="text-sm font-medium text-zinc-200">{t.landingValue}</p>
+            <ul className="mt-3 space-y-1.5">
+              {t.landingSteps.map(step => (
+                <li key={step} className="flex gap-2 text-xs text-zinc-400">
+                  <span aria-hidden="true" className="text-rose-500">•</span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
           <form onSubmit={handleAuth} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">{t.email}</label>
