@@ -6,11 +6,10 @@ The browser only ever calls same-origin `/api/...`. Backend target is set in one
 
 | Variable | Where | Value |
 |---|---|---|
-| `BACKEND_URL` | Vercel Project Settings → Environment Variables (Production + Preview) | `https://snaptex-eu.onrender.com` |
 | `BACKEND_URL` | `frontend/.env` (local, gitignored) | `http://localhost:8000` |
 | `VITE_API_URL` | Vercel / `.env` | `/api` (optional override; default is `/api`) |
 
-`vercel.json` proxies `/api/*` → `${BACKEND_URL}`; `vite.config.ts` does the same in dev. If `BACKEND_URL` is missing on Vercel, `/api/*` breaks — check `https://snaptex-omega.vercel.app/api/` after deploy.
+`vercel.json` proxies `/api/*` → `https://snaptex-eu.onrender.com/:path*`; `vite.config.ts` proxies to `BACKEND_URL` in dev. Production target is a single line in `vercel.json`: Vercel's `routes` + `env` expansion was tried on 29 Nov and returned 404 for every `/api/*` request, so it was reverted to `rewrites`. Check `https://snaptex-omega.vercel.app/api/` after deploy.
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
