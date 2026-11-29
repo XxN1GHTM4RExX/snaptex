@@ -540,7 +540,11 @@ async def ai_assist(
 
 
 def _build_export_bytes(title: str, markdown_content: str, fmt: str) -> tuple[bytes, str, str]:
-    """Converts Markdown + LaTeX into .docx, .tex, or .pdf bytes."""
+    """Converts Markdown + LaTeX into .docx or .tex bytes.
+
+    PDF is produced by the browser's Print -> Save as PDF (T6); the old
+    weasyprint branch is gone because the engine was never installed.
+    """
     safe_title = re.sub(r'[\\/*?:"<>|]', "_", title.strip() or "SnapTex_Document")
     md_content = f"# {title.strip()}\n\n{markdown_content}"
 
@@ -576,27 +580,15 @@ def _build_export_bytes(title: str, markdown_content: str, fmt: str) -> tuple[by
         return standalone_tex.encode("utf-8"), "application/x-tex", f"{safe_title}.tex"
 
     if fmt == "pdf":
-        tmp_pdf_path = None
-        try:
-            with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp_file:
-                tmp_pdf_path = tmp_file.name
-            pypandoc.convert_text(
-                md_content,
-                "pdf",
-                format="markdown+tex_math_dollars-implicit_figures",
-                outputfile=tmp_pdf_path,
-                extra_args=["--pdf-engine=weasyprint"],
-            )
-            with open(tmp_pdf_path, "rb") as f:
-                return f.read(), "application/pdf", f"{safe_title}.pdf"
-        except Exception as pdf_err:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Server PDF engine unavailable ({pdf_err}). Use Print -> Save as PDF or export .docx/.tex."
-            )
-        finally:
-            if tmp_pdf_path and os.path.exists(tmp_pdf_path):
-                os.remove(tmp_pdf_path)
+        # T6: weasyprint was never in requirements, so this branch always 500'd.
+        # The UI uses window.print() instead; fail clearly for any direct caller.
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Server-side PDF export is not available. Use the app's "
+                "Print button and choose 'Save as PDF', or export .docx/.tex."
+            ),
+        )
 
     # Default: .docx
     tmp_docx_path = None
@@ -650,7 +642,7 @@ def export_document(
     payload: ExportDocumentRequest,
     authorization: str = Header(...)
 ):
-    """Exports document as .docx, .tex, or .pdf."""
+    """Exports document as .docx or .tex. PDF uses the browser print dialog."""
     verify_token(authorization)
     file_bytes, media_type, filename = _build_export_bytes(
         payload.title, payload.markdown_content, payload.format

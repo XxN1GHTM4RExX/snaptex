@@ -514,6 +514,20 @@ export const SnapTexEditor: React.FC<SnapTexEditorProps> = ({
             .tiptap-mathematics-render, .katex {
               color: #000 !important;
             }
+            /* T6: on screen tables are scroll containers (display:block +
+               overflow-x:auto). Print clips that scroll box, cutting off the
+               last column in portrait. Restore a real laid-out table. */
+            .snaptex-prose table {
+              display: table !important;
+              overflow: visible !important;
+              width: 100% !important;
+              max-width: 100% !important;
+              table-layout: fixed !important;
+            }
+            .snaptex-prose th, .snaptex-prose td {
+              padding: 4px 6px !important;
+              overflow-wrap: break-word;
+            }
           }
         `}</style>
 
