@@ -3,6 +3,12 @@ export type Language = 'en' | 'fr'
 export const translations = {
   en: {
     workspaceTitle: 'SnapTex Workspace',
+    landingValue: 'Turn handwritten math notes and PDFs into editable documents.',
+    landingSteps: [
+      'Upload scans or a PDF',
+      'Correct equations in the editor',
+      'Export .docx, .tex, .md or print to PDF',
+    ],
     email: 'Email',
     password: 'Password',
     createAccount: 'Create Account',
@@ -22,7 +28,7 @@ export const translations = {
     signOut: 'Sign Out',
     welcomeTitle: 'Welcome to SnapTex Workspace',
     welcomeDesc:
-      'Upload up to 5 handwritten math notes, circuit diagrams, or a 5-page PDF on the left to transcribe and edit them in your live Notion-style editor.',
+      'Upload up to 5 handwritten math notes, circuit diagrams, or a 5-page PDF to transcribe and edit them in your live Notion-style editor.',
     untitledDoc: 'Untitled Document...',
     bookViewOn: 'Book View ON',
     bookView: 'Book View',
@@ -91,6 +97,12 @@ export const translations = {
   },
   fr: {
     workspaceTitle: 'Espace SnapTex',
+    landingValue: 'Transformez copies manuscrites et PDF en documents modifiables.',
+    landingSteps: [
+      'Importez des scans ou un PDF',
+      'Corrigez les équations dans l’éditeur',
+      'Exportez .docx, .tex, .md ou imprimez en PDF',
+    ],
     email: 'Adresse e-mail',
     password: 'Mot de passe',
     createAccount: 'Créer un compte',
@@ -110,7 +122,7 @@ export const translations = {
     signOut: 'Déconnexion',
     welcomeTitle: 'Bienvenue sur SnapTex Workspace',
     welcomeDesc:
-      'Importez jusqu’à 5 pages manuscrites, schémas de circuits ou un PDF de 5 pages à gauche pour les transcrire et les éditer en direct.',
+      'Importez jusqu’à 5 pages manuscrites, schémas de circuits ou un PDF de 5 pages pour les transcrire et les éditer en direct.',
     untitledDoc: 'Document sans titre...',
     bookViewOn: 'Mode Livre ACTIF',
     bookView: 'Mode Livre',
