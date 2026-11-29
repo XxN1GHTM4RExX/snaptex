@@ -178,7 +178,7 @@ def call_openrouter_ocr(api_key: str, contents: list) -> str:
 
     headers = {
         "Authorization": f"Bearer {api_key}",
-        "HTTP-Referer": "https://snaptex.onrender.com",
+        "HTTP-Referer": "https://snaptex-omega.vercel.app",
         "X-Title": "Snaptex OCR",
         "Content-Type": "application/json"
     }

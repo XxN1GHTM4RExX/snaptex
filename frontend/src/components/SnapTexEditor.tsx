@@ -19,6 +19,7 @@ import { markdownToHtml, htmlToMarkdown } from '../lib/markdownBridge'
 import { supabase } from '../lib/supabase'
 import { translations, type Language } from '../lib/i18n'
 import type { ExportFormat } from '../App'
+import { API_URL } from '../lib/api'
 
 interface SnapTexEditorProps {
   initialContent: string
@@ -137,7 +138,6 @@ export const SnapTexEditor: React.FC<SnapTexEditorProps> = ({
   const [taggedSpot, setTaggedSpot] = useState<TaggedSpot | null>(null)
   const [, forceToolbarUpdate] = useState(0)
 
-  const API_URL = import.meta.env.VITE_API_URL || 'https://snaptex.onrender.com'
 
   const normalizedInitial = useMemo(() => normalizeAiMarkdown(initialContent), [initialContent])
 

@@ -7,6 +7,7 @@ import { supabase } from './lib/supabase'
 import { SnapTexEditor } from './components/SnapTexEditor'
 import { translations, type Language } from './lib/i18n'
 import { compressImageForOcr } from './lib/imageCompressor'
+import { API_URL } from './lib/api'
 
 interface DocumentItem {
   id: string
@@ -145,7 +146,6 @@ export default function App() {
   const [aggressiveWhitening, setAggressiveWhitening] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
 
-  const API_URL = import.meta.env.VITE_API_URL || 'https://snaptex.onrender.com'
 
   useEffect(() => {
     document.title = 'SnapTex AI — STEM OCR & Equation Workspace'

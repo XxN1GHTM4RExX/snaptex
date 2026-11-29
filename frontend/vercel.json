@@ -1,8 +1,10 @@
 {
-  "rewrites": [
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "routes": [
     {
-      "source": "/api/:path*",
-      "destination": "https://snaptex-eu.onrender.com/:path*"
+      "src": "/api/(.*)",
+      "dest": "${BACKEND_URL}/$1",
+      "env": ["BACKEND_URL"]
     }
   ]
 }
