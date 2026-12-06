@@ -160,7 +160,8 @@ export default function App() {
 
     // Wake up Render backend immediately so cold starts don't eat into upload time,
     // then keep it warm while a tab is open (free tier sleeps after ~15 min idle).
-    const ping = () => { fetch(`${API_URL}/`).catch(() => {}) }
+    // /api/health (not /api/) so Vercel's /api/:path* rewrite forwards to Render.
+    const ping = () => { fetch(`${API_URL}/health`).catch(() => {}) }
     ping()
     const keepAlive = window.setInterval(ping, 5 * 60 * 1000)
     return () => window.clearInterval(keepAlive)

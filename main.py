@@ -374,6 +374,12 @@ def read_root():
     return {"message": "SnapTex API (Batch OCR + Bilingual EN/FR + Multi-Format Export + Pooled AI Copilot) is online!"}
 
 
+@app.get("/health")
+def health():
+    """T8b: no-auth keep-alive probe (frontend pings /api/health every 5 min)."""
+    return {"ok": True}
+
+
 @app.post("/process-document")
 async def process_document(
     files: List[UploadFile] = File(...),
