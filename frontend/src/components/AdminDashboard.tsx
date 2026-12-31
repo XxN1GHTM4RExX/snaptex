@@ -25,6 +25,7 @@ interface GiftCode {
 interface Props {
   lang: 'en' | 'fr'
   onToggleLang: () => void
+  onExit: () => void
 }
 
 const CONFIG_FIELDS: Array<{ key: string; labelEn: string; labelFr: string; placeholder: string }> = [
@@ -37,7 +38,7 @@ const CONFIG_FIELDS: Array<{ key: string; labelEn: string; labelFr: string; plac
   { key: 'mtn_pay_instructions', labelEn: 'MTN MoMo payment code/instructions', labelFr: 'Code / instructions MTN MoMo', placeholder: 'MTN_PAY_CODE_PLACEHOLDER' },
 ]
 
-export function AdminDashboard({ lang, onToggleLang }: Props) {
+export function AdminDashboard({ lang, onToggleLang, onExit }: Props) {
   const fr = lang === 'fr'
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('snaptex_admin_token'))
   const [email, setEmail] = useState('')
@@ -119,6 +120,7 @@ export function AdminDashboard({ lang, onToggleLang }: Props) {
   const logout = () => {
     localStorage.removeItem('snaptex_admin_token')
     setToken(null)
+    onExit()
   }
 
   const handleGrant = async (e: React.FormEvent) => {

@@ -728,7 +728,13 @@ export default function App() {
   )
 
   if (adminMode) {
-    return <AdminDashboard lang={lang} onToggleLang={() => toggleLanguage(lang === 'en' ? 'fr' : 'en')} />
+    return (
+      <AdminDashboard
+        lang={lang}
+        onToggleLang={() => toggleLanguage(lang === 'en' ? 'fr' : 'en')}
+        onExit={() => { setAdminMode(false); refreshCredits(); loadAppConfig() }}
+      />
+    )
   }
 
   if (!user) {
