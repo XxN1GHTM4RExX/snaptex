@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react'
 import {
   FileText, Upload, LogOut, Plus,
-  Loader2, Sparkles, Pencil, Trash2, Menu, X
+  Loader2, Sparkles, Pencil, Trash2, Menu, X, Coins, Shield
 } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { SnapTexEditor } from './components/SnapTexEditor'
+import { CreditsPanel, type PublicAppConfig } from './components/CreditsPanel'
+import { AdminDashboard } from './components/AdminDashboard'
 import { translations, type Language } from './lib/i18n'
 import { compressImageForOcr } from './lib/imageCompressor'
 import { API_URL } from './lib/api'
@@ -146,6 +148,12 @@ export default function App() {
   const [aggressiveWhitening, setAggressiveWhitening] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
 
+  const [adminMode, setAdminMode] = useState(false)
+  const [credits, setCredits] = useState<number | null>(null)
+  const [appConfig, setAppConfig] = useState<PublicAppConfig | null>(null)
+  const [showCredits, setShowCredits] = useState(false)
+  const [redeemNotice, setRedeemNotice] = useState<string | null>(null)
+
 
   useEffect(() => {
     document.title = 'SnapTex AI — STEM OCR & Equation Workspace'
@@ -168,17 +176,26 @@ export default function App() {
   }, [API_URL])
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null)
-      if (session?.access_token) fetchHistory(session.access_token)
-    })
+    const onSession = (session: any) => {
+      const token = session?.access_token
+      const u = session?.user ?? null
+      setUser(u)
+      if (token) {
+        fetchHistory(token)
+        refreshCredits(token)
+        loadAppConfig(token)
+        const code = new URLSearchParams(window.location.search).get('redeem')
+        if (code) redeemGiftCode(code)
+      } else {
+        setCredits(null)
+        setAppConfig(null)
+      }
+    }
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null)
-      if (session?.access_token) fetchHistory(session.access_token)
-    })
-
+    supabase.auth.getSession().then(({ data: { session } }) => onSession(session))
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => onSession(session))
     return () => subscription.unsubscribe()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const closeSidebarOnMobile = () => {
@@ -190,6 +207,65 @@ export default function App() {
   const getAuthToken = async (): Promise<string | null> => {
     const { data: { session } } = await supabase.auth.getSession()
     return session?.access_token ?? null
+  }
+
+  const refreshCredits = async (providedToken?: string) => {
+    try {
+      const token = providedToken || await getAuthToken()
+      if (!token) return
+      const res = await fetch(`${API_URL}/credits/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (res.ok) {
+        const d = await res.json()
+        setCredits(d.balance ?? 0)
+      }
+    } catch (err) {
+      console.error('Failed to load credits:', err)
+    }
+  }
+
+  const loadAppConfig = async (providedToken?: string) => {
+    try {
+      const token = providedToken || await getAuthToken()
+      if (!token) return
+      const res = await fetch(`${API_URL}/app-config`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (res.ok) {
+        const d = await res.json()
+        setAppConfig(d.config || {})
+      }
+    } catch (err) {
+      console.error('Failed to load app config:', err)
+    }
+  }
+
+  const redeemGiftCode = async (code: string) => {
+    try {
+      const token = await getAuthToken()
+      if (!token) return
+      const res = await fetch(`${API_URL}/credits/redeem`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ code }),
+      })
+      const d = await res.json().catch(() => null)
+      if (res.ok) {
+        setRedeemNotice(lang === 'fr'
+          ? `Code cadeau activé : +${d.credits_granted} crédits. Solde : ${d.balance_after}`
+          : `Gift code activated: +${d.credits_granted} credits. Balance: ${d.balance_after}`)
+        setCredits(d.balance_after)
+        window.history.replaceState({}, '', window.location.pathname)
+      } else if (d?.detail === 'ALREADY_REDEEMED') {
+        setRedeemNotice(lang === 'fr' ? 'Ce code a déjà été utilisé sur votre compte.' : 'This code was already redeemed on your account.')
+        window.history.replaceState({}, '', window.location.pathname)
+      } else {
+        setRedeemNotice(lang === 'fr' ? 'Code cadeau invalide ou expiré.' : 'Invalid or expired gift code.')
+      }
+    } catch (err) {
+      console.error('Gift redeem failed:', err)
+    }
   }
 
   const fetchHistory = async (providedToken?: string) => {
@@ -278,12 +354,18 @@ export default function App() {
     if (!selectedFiles || selectedFiles.length === 0) return
 
     const fileList = Array.from(selectedFiles)
-    if (fileList.length > 5) {
+    if (fileList.length > 4) {
       setUploadError(
         lang === 'fr'
-          ? 'Maximum 5 images ou 1 PDF (jusqu’à 5 pages) autorisés par import.'
-          : 'Maximum 5 images or 1 PDF (up to 5 pages) allowed per upload.'
+          ? 'Maximum 4 images ou 1 PDF (jusqu’à 4 pages) autorisés par import.'
+          : 'Maximum 4 images or 1 PDF (up to 4 pages) allowed per upload.'
       )
+      e.target.value = ''
+      return
+    }
+    if (credits !== null && credits < fileList.length) {
+      setUploadError(t.insufficientCredits(credits, fileList.length))
+      setShowCredits(true)
       e.target.value = ''
       return
     }
@@ -328,10 +410,18 @@ export default function App() {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => null)
+        if (res.status === 402 || String(errData?.detail || '').startsWith('INSUFFICIENT_CREDITS')) {
+          const parts = String(errData?.detail || '').split('|')
+          const bal = parts.find(p => p.startsWith('balance='))?.split('=')[1]
+          if (bal !== undefined) setCredits(Number(bal))
+          setShowCredits(true)
+          throw new Error(t.zeroCreditTitle + ' — ' + t.buyCredits)
+        }
         throw new Error(formatApiError(errData, `Server error: ${res.statusText}`))
       }
 
       const data = await res.json()
+      if (data.credits_charged !== undefined) refreshCredits(token)
       const baseTitle = fileList[0].name.replace(/\.[^/.]+$/, '')
       const displayTitle =
         fileList.length > 1 ? `${baseTitle} (+${fileList.length - 1} pages)` : baseTitle
@@ -358,6 +448,92 @@ export default function App() {
       } else {
         setUploadError(err.message || 'Failed to process document.')
       }
+    } finally {
+      window.clearTimeout(timeoutId)
+      setIsProcessing(false)
+      e.target.value = ''
+    }
+  }
+
+  /** T23: append one batch (<=4 pages) into the current document, charged per page. */
+  const handleAppendFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = e.target.files
+    if (!selectedFiles || selectedFiles.length === 0 || !currentDoc) return
+
+    const fileList = Array.from(selectedFiles)
+    if (fileList.length > 4) {
+      setUploadError(lang === 'fr' ? 'Maximum 4 pages par ajout.' : 'Maximum 4 pages per append.')
+      e.target.value = ''
+      return
+    }
+    if (credits !== null && credits < fileList.length) {
+      setUploadError(t.insufficientCredits(credits, fileList.length))
+      setShowCredits(true)
+      e.target.value = ''
+      return
+    }
+
+    setIsProcessing(true)
+    setUploadError(null)
+    setProcessingLabel(lang === 'fr' ? 'Ajout des pages...' : 'Appending pages...')
+    const controller = new AbortController()
+    const timeoutId = window.setTimeout(() => controller.abort(), 180000)
+
+    try {
+      const token = await getAuthToken()
+      if (!token) throw new Error('Session expired. Please sign in again.')
+
+      const optimizedFiles = await Promise.all(fileList.map(f => compressImageForOcr(f)))
+      const formData = new FormData()
+      optimizedFiles.forEach(f => formData.append('files', f))
+      formData.append('aggressive_whitening', String(aggressiveWhitening))
+
+      const res = await fetch(`${API_URL}/process-document`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+        signal: controller.signal,
+      })
+      const errData = await res.json().catch(() => null)
+      if (!res.ok) {
+        if (res.status === 402 || String(errData?.detail || '').startsWith('INSUFFICIENT_CREDITS')) {
+          setShowCredits(true)
+          throw new Error(t.zeroCreditTitle + ' — ' + t.buyCredits)
+        }
+        throw new Error(formatApiError(errData, `Server error: ${res.statusText}`))
+      }
+
+      // Load latest stored content so appending never overwrites unsaved edits from another tab.
+      let existing = currentDoc.content
+      if (!existing) {
+        const getRes = await fetch(`${API_URL}/history/${encodeURIComponent(currentDoc.id)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (getRes.ok) existing = (await getRes.json()).content || ''
+      }
+      const merged = existing
+        ? `${existing.trimEnd()}\n\n---\n\n${(errData.latex || errData.text || '').trimStart()}`
+        : (errData.latex || errData.text || '')
+
+      const putRes = await fetch(`${API_URL}/history/${encodeURIComponent(currentDoc.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ markdown_content: merged, filename: currentDoc.title }),
+      })
+      if (!putRes.ok) {
+        const putErr = await putRes.json().catch(() => null)
+        throw new Error(formatApiError(putErr, 'Failed to save appended pages.'))
+      }
+
+      const updated: DocumentItem = { ...currentDoc, content: merged }
+      setDocuments(prev => prev.map(d => d.id === updated.id ? updated : d))
+      setCurrentDoc(updated)
+      refreshCredits(token)
+    } catch (err: any) {
+      console.error('Append pages failed:', err)
+      setUploadError(err?.name === 'AbortError'
+        ? (lang === 'fr' ? 'Délai dépassé, réessayez.' : 'Timed out, please try again.')
+        : (err.message || 'Failed to append pages.'))
     } finally {
       window.clearTimeout(timeoutId)
       setIsProcessing(false)
@@ -551,6 +727,10 @@ export default function App() {
     </div>
   )
 
+  if (adminMode) {
+    return <AdminDashboard lang={lang} onToggleLang={() => toggleLanguage(lang === 'en' ? 'fr' : 'en')} />
+  }
+
   if (!user) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-[#191919] px-4">
@@ -608,12 +788,20 @@ export default function App() {
             </button>
           </form>
 
-          <div className="mt-6 text-center">
+          <div className="mt-6 text-center space-y-3">
+            <div>
+              <button
+                onClick={() => setIsSignUp(!isSignUp)}
+                className="text-sm text-zinc-400 hover:text-white transition-colors"
+              >
+                {isSignUp ? t.alreadyHaveAccount : t.dontHaveAccount}
+              </button>
+            </div>
             <button
-              onClick={() => setIsSignUp(!isSignUp)}
-              className="text-sm text-zinc-400 hover:text-white transition-colors"
+              onClick={() => setAdminMode(true)}
+              className="text-xs text-zinc-500 hover:text-rose-400 transition-colors inline-flex items-center gap-1"
             >
-              {isSignUp ? t.alreadyHaveAccount : t.dontHaveAccount}
+              <Shield className="w-3 h-3" /> {t.adminLogin}
             </button>
           </div>
         </div>
@@ -642,6 +830,15 @@ export default function App() {
         </div>
 
         <div className="flex items-center space-x-2">
+          <button
+            onClick={() => { setShowCredits(true); refreshCredits() }}
+            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold ${
+              credits === 0 ? 'bg-rose-600 text-white' : 'bg-zinc-800 text-zinc-200'
+            }`}
+            title={t.creditsLabel}
+          >
+            <Coins className="w-3.5 h-3.5" /> {credits ?? '—'}
+          </button>
           <label className="flex items-center space-x-1 px-2.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium rounded-lg cursor-pointer">
             {isProcessing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
             <span>{isProcessing ? (lang === 'fr' ? 'En cours...' : 'Working...') : (lang === 'fr' ? 'Importer' : 'Upload')}</span>
@@ -696,6 +893,15 @@ export default function App() {
             <div className="flex items-center space-x-1.5">
               <LanguageSwitch />
               <button
+                onClick={() => { setShowCredits(true); refreshCredits() }}
+                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold ${
+                  credits === 0 ? 'bg-rose-600 text-white' : 'bg-zinc-800 text-zinc-200'
+                }`}
+                title={t.creditsLabel}
+              >
+                <Coins className="w-3.5 h-3.5" /> {credits ?? '—'}
+              </button>
+              <button
                 onClick={() => {
                   setCurrentDoc(null)
                   closeSidebarOnMobile()
@@ -749,6 +955,17 @@ export default function App() {
               />
             </div>
             {uploadError && <p className="text-xs text-rose-400 mt-2">{uploadError}</p>}
+            {credits === 0 && (
+              <button
+                onClick={() => setShowCredits(true)}
+                className="w-full mt-3 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg"
+              >
+                {t.zeroCreditTitle} — {t.buyCredits}
+              </button>
+            )}
+            {credits !== null && (
+              <p className="text-[10px] text-zinc-500 mt-2 text-center">{t.creditUnit}</p>
+            )}
           </div>
 
           <div className="overflow-y-auto flex-1 px-3 py-2 space-y-1">
@@ -802,6 +1019,29 @@ export default function App() {
 
       {/* Main Editor Area */}
       <main className="flex-1 p-2 sm:p-4 md:p-8 overflow-y-auto print:p-0 print:overflow-visible">
+        {redeemNotice && (
+          <div className="mb-4 p-3 rounded-lg bg-emerald-950/50 border border-emerald-800 text-xs text-emerald-300 flex justify-between gap-2 print:hidden">
+            <span>{redeemNotice}</span>
+            <button onClick={() => setRedeemNotice(null)} className="text-emerald-400 hover:text-white">×</button>
+          </div>
+        )}
+        {credits === 0 && (
+          <div className="mb-4 p-3 rounded-lg bg-rose-950/40 border border-rose-800/50 text-xs text-rose-200 flex flex-wrap items-center justify-between gap-2 print:hidden">
+            <span><strong>{t.zeroCreditTitle}</strong> — {t.zeroCreditBody}</span>
+            <button onClick={() => setShowCredits(true)} className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg font-semibold shrink-0">
+              {t.buyCredits}
+            </button>
+          </div>
+        )}
+        {currentDoc && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#222222] border border-zinc-800 rounded-lg text-xs print:hidden">
+            <span className="text-zinc-400">{t.appendPages} <span className="text-zinc-500">(1–4)</span></span>
+            <label className={`px-3 py-1 rounded-md cursor-pointer font-medium ${isProcessing ? 'bg-zinc-700 text-zinc-400' : 'bg-rose-600/20 text-rose-300 hover:bg-rose-600/40'}`}>
+              <input type="file" accept="image/*,application/pdf" multiple onChange={handleAppendFiles} className="hidden" disabled={isProcessing} />
+              {lang === 'fr' ? '+ Ajouter des pages' : '+ Append pages'}
+            </label>
+          </div>
+        )}
         {loadingDocId ? (
           <div className="flex items-center justify-center h-full text-zinc-400 text-sm">
             <Loader2 className="w-5 h-5 mr-2 animate-spin text-rose-500" />
@@ -852,6 +1092,17 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {showCredits && user && (
+        <CreditsPanel
+          lang={lang}
+          userId={user.id || ''}
+          balance={credits}
+          config={appConfig}
+          onClose={() => setShowCredits(false)}
+          onRefresh={() => refreshCredits()}
+        />
+      )}
     </div>
   )
 }
